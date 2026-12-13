@@ -12,3 +12,5 @@
 - Android 8.0 (API 26) trở lên.
 - Đã cài đặt và khởi chạy **Shizuku** (qua Gỡ lỗi không dây hoặc ADB).
 - Cấp quyền **Hiển thị trên ứng dụng khác (Overlay)**.
+## Ủng hộ dự án
+- **MB Bank**: `9889966668` — **HONG GIA HUY**
