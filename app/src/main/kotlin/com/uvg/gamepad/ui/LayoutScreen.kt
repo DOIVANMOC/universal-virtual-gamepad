@@ -3,21 +3,16 @@ package com.uvg.gamepad.ui
 import android.app.Activity
 import android.content.Intent
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -26,6 +21,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -37,16 +34,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.uvg.core.hid.PcKey
-import com.uvg.core.layout.ControlKind
 import com.uvg.core.layout.ControlType
+import com.uvg.core.layout.InputMode
 import com.uvg.core.layout.LayoutOps
 import com.uvg.core.layout.PcControlConfig
 import com.uvg.core.layout.PcControlKind
@@ -54,6 +50,9 @@ import com.uvg.core.layout.Profile
 import com.uvg.gamepad.data.AppStore
 import com.uvg.gamepad.editor.EditorActivity
 import com.uvg.gamepad.overlay.OverlayService
+
+private val LEFT_GROUP = listOf(ControlType.STICK_LEFT, ControlType.DPAD, ControlType.L1, ControlType.L2)
+private val RIGHT_GROUP = listOf(ControlType.STICK_RIGHT, ControlType.A, ControlType.B, ControlType.X, ControlType.Y, ControlType.R1, ControlType.R2)
 
 @Composable
 fun LayoutScreen(overlayAllowed: Boolean, navigate: (Route) -> Unit) {
@@ -63,134 +62,217 @@ fun LayoutScreen(overlayAllowed: Boolean, navigate: (Route) -> Unit) {
     var showAddKeyDialog by remember { mutableStateOf(false) }
     var rebindTargetId by remember { mutableStateOf<String?>(null) }
 
-    val totalVisible = profile.controls.count { it.value.visible } + profile.pcControls.count { it.visible }
+    val visibleCount = if (profile.mode == InputMode.GAMEPAD) {
+        profile.controls.count { it.value.visible }
+    } else {
+        profile.pcControls.count { it.visible }
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        ScreenTitle("Bố cục", "Cấu hình: ${profile.name}")
+        ScreenTitle("Bố cục", "Cấu hình đang dùng: ${profile.name}")
 
-        Panel {
-            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                SectionLabel("Xem trước (màn hình ngang)")
-                Spacer(modifier = Modifier.weight(1f))
-                StatusBadge("$totalVisible nút hiện", UvgColors.accent)
+        ModeSwitcher(profile.mode) { next ->
+            AppStore.updateProfiles { s ->
+                LayoutOps.updateProfile(s, LayoutOps.setMode(s.active, next))
             }
+        }
+
+        // Khu vực Preview + nút chạy thử Overlay / Trình chỉnh sửa đặt ngay bên dưới
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                SectionLabel("Xem trước (${profile.mode.label})")
+                Spacer(modifier = Modifier.weight(1f))
+                Text(text = "$visibleCount nút hiển thị", color = UvgColors.textDim, fontSize = 12.sp)
+            }
+
             LayoutPreview(profile)
-        }
-
-        Panel {
-            SectionLabel("Trình chỉnh sửa")
-            BodyText("Kéo từng nút đến vị trí mong muốn, chụm hai ngón để đổi cỡ, chỉnh độ trong suốt, ẩn nút không cần và giãn khoảng cách A/B/X/Y.", dim = true)
-            PrimaryButton(text = "Mở trình chỉnh sửa", modifier = Modifier.fillMaxWidth()) {
-                ctx.startActivity(Intent(ctx, EditorActivity::class.java))
-            }
-            GhostButton(text = "Chỉnh ngay trên màn hình game", modifier = Modifier.fillMaxWidth()) {
-                if (!overlayAllowed) {
-                    navigate(Route.GUIDE)
-                } else {
-                    OverlayService.send(ctx, OverlayService.ACTION_EDIT)
-                    (ctx as? Activity)?.moveTaskToBack(true)
-                }
-            }
-        }
-
-        Panel {
-            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                SectionLabel("Phím Gaming & PC")
-                Spacer(modifier = Modifier.weight(1f))
-                StatusBadge("${profile.pcControls.size} phím PC", UvgColors.accent)
-            }
-            BodyText("Thêm phím bàn phím PC, Joystick WASD, chuột trái/phải hoặc bàn rê chuột. Sau khi thêm, mở Trình chỉnh sửa để kéo tới vị trí mong muốn.", dim = true)
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                PcAddChip("+ Phím PC", Modifier.weight(1f)) { showAddKeyDialog = true }
-                PcAddChip("+ Joystick WASD", Modifier.weight(1f)) {
-                    addPcControl(profile, PcControlKind.WASD_STICK, PcKey.W)
+                PrimaryButton(text = "Mở trình chỉnh sửa", modifier = Modifier.weight(1f)) {
+                    ctx.startActivity(Intent(ctx, EditorActivity::class.java))
+                }
+                GhostButton(text = "Thử trên màn hình", modifier = Modifier.weight(1f)) {
+                    if (!overlayAllowed) {
+                        navigate(Route.GUIDE)
+                    } else {
+                        OverlayService.send(ctx, OverlayService.ACTION_EDIT)
+                        (ctx as? Activity)?.moveTaskToBack(true)
+                    }
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                PcAddChip("+ Chuột trái", Modifier.weight(1f)) {
-                    addPcControl(profile, PcControlKind.MOUSE_LEFT, PcKey.SPACE)
+        }
+
+        if (profile.mode == InputMode.PC) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    SectionLabel("Phím Gaming & PC")
+                    Spacer(modifier = Modifier.weight(1f))
+                    Text(text = "${profile.pcControls.size} phím", color = UvgColors.textDim, fontSize = 12.sp)
                 }
-                PcAddChip("+ Chuột phải", Modifier.weight(1f)) {
-                    addPcControl(profile, PcControlKind.MOUSE_RIGHT, PcKey.SPACE)
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    PcAddButton("+ Phím PC", Modifier.weight(1f)) { showAddKeyDialog = true }
+                    PcAddButton("+ Joystick WASD", Modifier.weight(1f)) {
+                        addPcControl(profile, PcControlKind.WASD_STICK, PcKey.W)
+                    }
                 }
-                PcAddChip("+ Bàn rê chuột", Modifier.weight(1f)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    PcAddButton("+ Chuột trái (LMB)", Modifier.weight(1f)) {
+                        addPcControl(profile, PcControlKind.MOUSE_LEFT, PcKey.SPACE)
+                    }
+                    PcAddButton("+ Chuột phải (RMB)", Modifier.weight(1f)) {
+                        addPcControl(profile, PcControlKind.MOUSE_RIGHT, PcKey.SPACE)
+                    }
+                }
+                PcAddButton("+ Bàn rê chuột (Mouse Pad)", Modifier.fillMaxWidth()) {
                     addPcControl(profile, PcControlKind.MOUSE_PAD, PcKey.SPACE)
                 }
-            }
 
-            if (profile.pcControls.isNotEmpty()) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
-                    for (pc in profile.pcControls) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(UvgColors.surface)
-                                .border(BorderStroke(1.dp, if (pc.visible) UvgColors.accent.copy(alpha = 0.4f) else UvgColors.outline), RoundedCornerShape(12.dp))
-                                .padding(horizontal = 10.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(text = pc.label, color = UvgColors.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                                Text(text = pc.kind.defaultLabel, color = UvgColors.textDim, fontSize = 11.sp)
-                            }
-                            if (pc.kind == PcControlKind.KEY) {
-                                SmallActionChip("Đổi phím") { rebindTargetId = pc.id }
-                            }
-                            SmallActionChip(
-                                text = if (pc.visible) "Hiện" else "Ẩn",
-                                active = pc.visible,
-                            ) {
-                                AppStore.updateProfiles { s ->
-                                    LayoutOps.updateProfile(s, LayoutOps.withPcControl(s.active, pc.id) { it.copy(visible = !pc.visible) })
+                if (profile.pcControls.isNotEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(UvgColors.bgSecondary)
+                            .border(BorderStroke(0.8.dp, UvgColors.outline), RoundedCornerShape(12.dp)),
+                    ) {
+                        Column {
+                            profile.pcControls.forEachIndexed { index, pc ->
+                                if (index > 0) HairlineDivider()
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(7.dp)
+                                            .clip(CircleShape)
+                                            .background(if (pc.visible) UvgColors.accent else UvgColors.outline),
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(text = pc.label, color = UvgColors.text, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                                        Text(text = pc.kind.defaultLabel, color = UvgColors.textDim, fontSize = 11.5.sp)
+                                    }
+                                    if (pc.kind == PcControlKind.KEY) {
+                                        InlineAction("Đổi phím") { rebindTargetId = pc.id }
+                                    }
+                                    InlineAction(
+                                        text = if (pc.visible) "Hiện" else "Ẩn",
+                                        active = pc.visible,
+                                    ) {
+                                        AppStore.updateProfiles { s ->
+                                            LayoutOps.updateProfile(s, LayoutOps.withPcControl(s.active, pc.id) { it.copy(visible = !pc.visible) })
+                                        }
+                                    }
+                                    InlineAction("Xoá", danger = true) {
+                                        AppStore.updateProfiles { s ->
+                                            LayoutOps.updateProfile(s, LayoutOps.removePcControl(s.active, pc.id))
+                                        }
+                                    }
                                 }
                             }
-                            SmallActionChip("Xoá", danger = true) {
-                                AppStore.updateProfiles { s ->
-                                    LayoutOps.updateProfile(s, LayoutOps.removePcControl(s.active, pc.id))
+                        }
+                    }
+                } else {
+                    BodyText("Chưa có phím PC nào. Thêm phím bàn phím, Joystick WASD hoặc chuột ở trên để bắt đầu.", dim = true)
+                }
+            }
+        } else {
+            // Bật / tắt nhanh nhóm nút Trái & Phải
+            val leftOn = LEFT_GROUP.any { profile.control(it).visible }
+            val rightOn = RIGHT_GROUP.any { profile.control(it).visible }
+            val leftActiveCount = LEFT_GROUP.count { profile.control(it).visible }
+            val rightActiveCount = RIGHT_GROUP.count { profile.control(it).visible }
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionLabel("Nhóm nút nhanh")
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(UvgColors.bgSecondary)
+                        .border(BorderStroke(0.8.dp, UvgColors.outline), RoundedCornerShape(12.dp))
+                        .padding(horizontal = 14.dp, vertical = 2.dp),
+                ) {
+                    Column {
+                        GroupSwitchRow(
+                            title = "Cụm nút trái",
+                            subtitle = "Cần trái, D-Pad, L1, L2 ($leftActiveCount/${LEFT_GROUP.size})",
+                            checked = leftOn,
+                        ) { next ->
+                            AppStore.updateProfiles { s ->
+                                var p = s.active
+                                for (t in LEFT_GROUP) {
+                                    p = LayoutOps.withControl(p, t) { it.copy(visible = next) }
                                 }
+                                LayoutOps.updateProfile(s, p)
+                            }
+                        }
+                        HairlineDivider()
+                        GroupSwitchRow(
+                            title = "Cụm nút phải",
+                            subtitle = "Cần phải, A/B/X/Y, R1, R2 ($rightActiveCount/${RIGHT_GROUP.size})",
+                            checked = rightOn,
+                        ) { next ->
+                            AppStore.updateProfiles { s ->
+                                var p = s.active
+                                for (t in RIGHT_GROUP) {
+                                    p = LayoutOps.withControl(p, t) { it.copy(visible = next) }
+                                }
+                                LayoutOps.updateProfile(s, p)
                             }
                         }
                     }
                 }
             }
-        }
 
-        Panel {
-            SectionLabel("Ẩn / hiện nhanh từng nút")
-            BodyText("Chạm để bật hoặc tắt hiển thị từng nút trên màn hình.", dim = true)
-            for (row in ControlType.values().toList().chunked(4)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    for (t in row) {
-                        val visible = profile.control(t).visible
-                        Row(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(if (visible) UvgColors.accent.copy(alpha = 0.14f) else UvgColors.surface)
-                                .border(BorderStroke(1.dp, if (visible) UvgColors.accent.copy(alpha = 0.55f) else UvgColors.outline), RoundedCornerShape(12.dp))
-                                .clickable {
-                                    AppStore.updateProfiles { s ->
-                                        LayoutOps.updateProfile(s, LayoutOps.withControl(s.active, t) { it.copy(visible = !visible) })
-                                    }
-                                }
-                                .padding(horizontal = 6.dp, vertical = 10.dp),
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Box(
+            // Ẩn / hiện từng nút
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionLabel("Ẩn / hiện từng nút")
+                for (row in ControlType.values().toList().chunked(4)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        for (t in row) {
+                            val visible = profile.control(t).visible
+                            Row(
                                 modifier = Modifier
-                                    .size(6.dp)
-                                    .clip(CircleShape)
-                                    .background(if (visible) UvgColors.accent else UvgColors.outline),
-                            )
-                            Spacer(modifier = Modifier.width(5.dp))
-                            Text(text = t.label, color = if (visible) UvgColors.accent else UvgColors.textDim, fontSize = 11.5.sp, fontWeight = FontWeight.Medium)
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (visible) UvgColors.surface else UvgColors.bgSecondary)
+                                    .border(
+                                        BorderStroke(0.8.dp, if (visible) UvgColors.accent.copy(alpha = 0.5f) else UvgColors.outline),
+                                        RoundedCornerShape(8.dp),
+                                    )
+                                    .clickable {
+                                        AppStore.updateProfiles { s ->
+                                            LayoutOps.updateProfile(s, LayoutOps.withControl(s.active, t) { it.copy(visible = !visible) })
+                                        }
+                                    }
+                                    .padding(horizontal = 6.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(6.dp)
+                                        .clip(CircleShape)
+                                        .background(if (visible) UvgColors.accent else UvgColors.outline),
+                                )
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text(
+                                    text = t.label,
+                                    color = if (visible) UvgColors.text else UvgColors.textDim,
+                                    fontSize = 11.sp,
+                                    fontWeight = if (visible) FontWeight.Medium else FontWeight.Normal,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         }
+                        repeat(4 - row.size) { Box(modifier = Modifier.weight(1f)) }
                     }
-                    repeat(4 - row.size) { Box(modifier = Modifier.weight(1f)) }
                 }
             }
         }
@@ -225,13 +307,88 @@ fun LayoutScreen(overlayAllowed: Boolean, navigate: (Route) -> Unit) {
     }
 }
 
+@Composable
+private fun GroupSwitchRow(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onChange(!checked) }
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(text = title, color = UvgColors.text, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            Text(text = subtitle, color = UvgColors.textDim, fontSize = 12.sp)
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = UvgColors.bg,
+                checkedTrackColor = UvgColors.accent,
+                uncheckedThumbColor = UvgColors.textDim,
+                uncheckedTrackColor = UvgColors.surface,
+                uncheckedBorderColor = UvgColors.outline,
+            ),
+        )
+    }
+}
+
+@Composable
+fun ModeSwitcher(mode: InputMode, onSelect: (InputMode) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(UvgColors.bgSecondary)
+            .border(BorderStroke(0.8.dp, UvgColors.outline), RoundedCornerShape(10.dp))
+            .padding(3.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        ModeOption(
+            title = "Gamepad",
+            selected = mode == InputMode.GAMEPAD,
+            modifier = Modifier.weight(1f),
+        ) { onSelect(InputMode.GAMEPAD) }
+        ModeOption(
+            title = "PC & Mouse",
+            selected = mode == InputMode.PC,
+            modifier = Modifier.weight(1f),
+        ) { onSelect(InputMode.PC) }
+    }
+}
+
+@Composable
+private fun ModeOption(title: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (selected) UvgColors.surface else Color.Transparent)
+            .then(
+                if (selected) Modifier.border(BorderStroke(0.8.dp, UvgColors.accent.copy(alpha = 0.45f)), RoundedCornerShape(8.dp))
+                else Modifier,
+            )
+            .clickable(onClick = onClick)
+            .padding(vertical = 9.dp, horizontal = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = title,
+            color = if (selected) UvgColors.accent else UvgColors.textDim,
+            fontSize = 13.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            maxLines = 1,
+        )
+    }
+}
+
 private fun addPcControl(profile: Profile, kind: PcControlKind, key: PcKey) {
     val n = profile.pcControls.size
     val (cx, cy) = when (kind) {
-        PcControlKind.WASD_STICK -> 0.22f to 0.55f
-        PcControlKind.MOUSE_PAD -> 0.75f to 0.50f
-        PcControlKind.MOUSE_LEFT -> 0.68f to 0.78f
-        PcControlKind.MOUSE_RIGHT -> 0.80f to 0.78f
+        PcControlKind.WASD_STICK -> 0.18f to 0.60f
+        PcControlKind.MOUSE_PAD -> 0.78f to 0.54f
+        PcControlKind.MOUSE_LEFT -> 0.64f to 0.80f
+        PcControlKind.MOUSE_RIGHT -> 0.88f to 0.80f
         PcControlKind.KEY -> {
             val col = n % 4
             val row = (n / 4) % 3
@@ -252,34 +409,34 @@ private fun addPcControl(profile: Profile, kind: PcControlKind, key: PcKey) {
 }
 
 @Composable
-private fun PcAddChip(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun PcAddButton(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(UvgColors.accent.copy(alpha = 0.14f))
-            .border(BorderStroke(1.dp, UvgColors.accent.copy(alpha = 0.45f)), RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(8.dp))
+            .background(UvgColors.surface)
+            .border(BorderStroke(0.8.dp, UvgColors.outline), RoundedCornerShape(8.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 10.dp),
+            .padding(horizontal = 10.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text = text, color = UvgColors.accent, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        Text(text = text, color = UvgColors.accent, fontSize = 12.5.sp, fontWeight = FontWeight.Medium, maxLines = 1)
     }
 }
 
 @Composable
-private fun SmallActionChip(text: String, active: Boolean = false, danger: Boolean = false, onClick: () -> Unit) {
+private fun InlineAction(text: String, active: Boolean = false, danger: Boolean = false, onClick: () -> Unit) {
     val color = when {
-        danger -> Color(0xFFE57373)
+        danger -> UvgColors.danger
         active -> UvgColors.accent
         else -> UvgColors.textDim
     }
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(color.copy(alpha = 0.14f))
-            .border(BorderStroke(1.dp, color.copy(alpha = 0.45f)), RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(6.dp))
+            .background(UvgColors.surface)
+            .border(BorderStroke(0.8.dp, color.copy(alpha = 0.4f)), RoundedCornerShape(6.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 5.dp),
+            .padding(horizontal = 8.dp, vertical = 4.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(text = text, color = color, fontSize = 11.sp, fontWeight = FontWeight.Medium)
@@ -290,7 +447,7 @@ private fun SmallActionChip(text: String, active: Boolean = false, danger: Boole
 private fun PcKeyPickerDialog(title: String, onDismiss: () -> Unit, onSelect: (PcKey) -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = UvgColors.cardElevated,
+        containerColor = UvgColors.surface,
         title = { Text(text = title, color = UvgColors.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold) },
         text = {
             Column(
@@ -305,9 +462,9 @@ private fun PcKeyPickerDialog(title: String, onDismiss: () -> Unit, onSelect: (P
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(UvgColors.surface)
-                                    .border(BorderStroke(1.dp, UvgColors.outline), RoundedCornerShape(10.dp))
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(UvgColors.bgSecondary)
+                                    .border(BorderStroke(0.8.dp, UvgColors.outline), RoundedCornerShape(8.dp))
                                     .clickable { onSelect(k) }
                                     .padding(vertical = 10.dp),
                                 contentAlignment = Alignment.Center,
@@ -326,110 +483,4 @@ private fun PcKeyPickerDialog(title: String, onDismiss: () -> Unit, onSelect: (P
             }
         },
     )
-}
-
-@Composable
-fun ScreenTitle(title: String, subtitle: String? = null) {
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(text = title, color = UvgColors.text, fontSize = 28.sp, fontWeight = FontWeight.Light)
-        if (subtitle != null) Text(text = subtitle, color = UvgColors.textDim, fontSize = 13.sp)
-    }
-}
-
-/** Mô phỏng màn hình ngang rộng 800dp có lưới blueprint và màu nút A/B/X/Y + phím PC. */
-@Composable
-fun LayoutPreview(profile: Profile) {
-    BoxWithConstraints(
-        modifier = Modifier
-            .fillMaxWidth()
-            .aspectRatio(2.1f)
-            .clip(RoundedCornerShape(16.dp))
-            .background(UvgColors.bg)
-            .border(BorderStroke(1.dp, UvgColors.outline), RoundedCornerShape(16.dp)),
-    ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val cols = 12
-            val rows = 6
-            for (i in 1 until cols) {
-                val x = size.width * i / cols
-                drawLine(Color(0x14FFFFFF), Offset(x, 0f), Offset(x, size.height), strokeWidth = 1f)
-            }
-            for (j in 1 until rows) {
-                val y = size.height * j / rows
-                drawLine(Color(0x14FFFFFF), Offset(0f, y), Offset(size.width, y), strokeWidth = 1f)
-            }
-        }
-        val pw = maxWidth
-        val ph = maxHeight
-        val unit: Dp = pw / 800f
-        for (t in ControlType.values()) {
-            val c = profile.control(t)
-            if (!c.visible) continue
-            val w = unit * (t.baseWidthDp * c.sizeScale * profile.globalScale)
-            val h = unit * (t.baseHeightDp * c.sizeScale * profile.globalScale)
-            val alpha = profile.effectiveAlpha(t)
-            val shape = if (t.kind == ControlKind.BUTTON && t.baseWidthDp != t.baseHeightDp) RoundedCornerShape(50) else if (t.kind == ControlKind.DPAD) RoundedCornerShape(10.dp) else CircleShape
-            val tint = when (t) {
-                ControlType.A -> Color(0xFF8FD0A8)
-                ControlType.B -> Color(0xFFE39A9A)
-                ControlType.X -> Color(0xFF8FB9E8)
-                ControlType.Y -> Color(0xFFE8D28F)
-                else -> UvgColors.text
-            }
-            Box(
-                modifier = Modifier
-                    .offset(x = pw * c.cx - w / 2f, y = ph * c.cy - h / 2f)
-                    .size(width = w, height = h)
-                    .clip(shape)
-                    .background(UvgColors.cardElevated.copy(alpha = alpha * 0.9f))
-                    .border(BorderStroke(1.dp, tint.copy(alpha = alpha * 0.65f)), shape),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (t.kind == ControlKind.STICK) {
-                    Box(
-                        modifier = Modifier
-                            .size(w * 0.45f)
-                            .clip(CircleShape)
-                            .background(UvgColors.accent.copy(alpha = alpha * 0.25f))
-                            .border(BorderStroke(1.dp, UvgColors.accent.copy(alpha = alpha * 0.7f)), CircleShape),
-                    )
-                } else if (w > 18.dp) {
-                    Text(text = t.label, color = tint.copy(alpha = alpha), fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
-                }
-            }
-        }
-
-        for (pc in profile.pcControls) {
-            if (!pc.visible) continue
-            val w = unit * (pc.kind.baseWidthDp * pc.sizeScale * profile.globalScale)
-            val h = unit * (pc.kind.baseHeightDp * pc.sizeScale * profile.globalScale)
-            val alpha = profile.effectivePcAlpha(pc)
-            val shape = when (pc.kind) {
-                PcControlKind.WASD_STICK -> CircleShape
-                PcControlKind.MOUSE_PAD -> RoundedCornerShape(8.dp)
-                else -> RoundedCornerShape(6.dp)
-            }
-            Box(
-                modifier = Modifier
-                    .offset(x = pw * pc.cx - w / 2f, y = ph * pc.cy - h / 2f)
-                    .size(width = w, height = h)
-                    .clip(shape)
-                    .background(UvgColors.cardElevated.copy(alpha = alpha * 0.9f))
-                    .border(BorderStroke(1.dp, UvgColors.accent.copy(alpha = alpha * 0.75f)), shape),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (pc.kind == PcControlKind.WASD_STICK) {
-                    Box(
-                        modifier = Modifier
-                            .size(w * 0.45f)
-                            .clip(CircleShape)
-                            .background(UvgColors.accent.copy(alpha = alpha * 0.25f))
-                            .border(BorderStroke(1.dp, UvgColors.accent.copy(alpha = alpha * 0.7f)), CircleShape),
-                    )
-                } else if (w > 18.dp) {
-                    Text(text = pc.label, color = UvgColors.accent.copy(alpha = alpha), fontSize = 8.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                }
-            }
-        }
-    }
 }

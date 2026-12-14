@@ -9,6 +9,7 @@ import android.graphics.Typeface
 import android.view.MotionEvent
 import android.view.View
 import android.view.animation.DecelerateInterpolator
+import android.view.animation.OvershootInterpolator
 import com.uvg.core.hid.Hat
 import com.uvg.core.layout.ControlGroup
 import com.uvg.core.layout.ControlKind
@@ -19,7 +20,7 @@ import com.uvg.core.layout.StickMath
 import kotlin.math.min
 
 /**
- * Khung chung cho mọi điều khiển: vẽ tối giản, hiệu ứng nhấn (thu nhỏ nhẹ + sáng lên),
+ * Khung chung cho mọi điều khiển: vẽ tối giản, hiệu ứng nhấn đàn hồi + viền sáng tiếp xúc,
  * và đảm bảo luôn nhả nút khi cửa sổ bị gỡ/ẩn hoặc cử chỉ bị huỷ.
  */
 abstract class ControlView(
@@ -49,21 +50,25 @@ abstract class ControlView(
         style = Paint.Style.STROKE
         strokeWidth = 1.6f * density
     }
+    protected val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 3.8f * density
+    }
     protected val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
         typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     }
 
     protected fun alpha01(): Float = strength * (if (ghost) 0.35f else 1f)
-    protected fun inset(): Float = 3f * density
+    protected fun inset(): Float = 3.5f * density
 
     protected fun showPressed(p: Boolean) {
         if (pressedVisual == p) return
         pressedVisual = p
         if (cfg.animations) {
-            val s = if (p) 0.93f else 1f
-            animate().scaleX(s).scaleY(s).setDuration(if (p) 50L else 120L)
-                .setInterpolator(DecelerateInterpolator()).start()
+            val s = if (p) 0.90f else 1f
+            animate().scaleX(s).scaleY(s).setDuration(if (p) 45L else 150L)
+                .setInterpolator(if (p) DecelerateInterpolator() else OvershootInterpolator(1.35f)).start()
         } else {
             scaleX = 1f
             scaleY = 1f
@@ -77,8 +82,9 @@ abstract class ControlView(
 
     protected fun applyBasePaints() {
         val a = alpha01()
-        fillPaint.color = Palette.withAlpha(if (pressedVisual) Palette.fillPressed else Palette.fill, a * (if (pressedVisual) 0.95f else 0.66f))
-        strokePaint.color = Palette.withAlpha(if (pressedVisual) Palette.strokePressed else Palette.stroke, a * 0.9f)
+        fillPaint.color = Palette.withAlpha(if (pressedVisual) Palette.fillPressed else Palette.fill, a * (if (pressedVisual) 0.95f else 0.70f))
+        strokePaint.color = Palette.withAlpha(if (pressedVisual) Palette.strokePressed else Palette.stroke, a * (if (pressedVisual) 1f else 0.85f))
+        glowPaint.color = Palette.withAlpha(Palette.accent, a * 0.32f)
     }
 
     protected fun drawCenteredText(c: Canvas, text: String, cx: Float, cy: Float, size: Float, color: Int) {
@@ -123,6 +129,7 @@ class ButtonView(context: Context, type: ControlType, model: GamepadModel, cfg: 
         when (type.group) {
             ControlGroup.FACE -> {
                 val r = min(rect.width(), rect.height()) / 2f
+                if (pressedVisual) c.drawCircle(cx, cy, r, glowPaint)
                 c.drawCircle(cx, cy, r, fillPaint)
                 c.drawCircle(cx, cy, r, strokePaint)
                 if (cfg.showLabels) {
@@ -137,17 +144,20 @@ class ButtonView(context: Context, type: ControlType, model: GamepadModel, cfg: 
             }
             ControlGroup.SYSTEM -> if (type == ControlType.HOME) {
                 val r = min(rect.width(), rect.height()) / 2f
+                if (pressedVisual) c.drawCircle(cx, cy, r, glowPaint)
                 c.drawCircle(cx, cy, r, fillPaint)
                 c.drawCircle(cx, cy, r, strokePaint)
                 c.drawCircle(cx, cy, r * 0.42f, strokePaint)
             } else {
                 val rad = rect.height() / 2f
+                if (pressedVisual) c.drawRoundRect(rect, rad, rad, glowPaint)
                 c.drawRoundRect(rect, rad, rad, fillPaint)
                 c.drawRoundRect(rect, rad, rad, strokePaint)
                 if (cfg.showLabels) drawCenteredText(c, type.label, cx, cy, rect.height() * 0.42f, labelColor)
             }
             else -> {
                 val rad = rect.height() * 0.34f
+                if (pressedVisual) c.drawRoundRect(rect, rad, rad, glowPaint)
                 c.drawRoundRect(rect, rad, rad, fillPaint)
                 c.drawRoundRect(rect, rad, rad, strokePaint)
                 if (cfg.showLabels) drawCenteredText(c, type.label, cx, cy, rect.height() * 0.44f, labelColor)
@@ -198,17 +208,19 @@ class StickView(context: Context, type: ControlType, model: GamepadModel, cfg: V
         val cy = height / 2f
         val r = baseRadius()
         val a = alpha01()
+        if (pressedVisual) c.drawCircle(cx, cy, r, glowPaint)
         c.drawCircle(cx, cy, r, fillPaint)
         c.drawCircle(cx, cy, r, strokePaint)
-        ringPaint.color = Palette.withAlpha(Palette.stroke, a * 0.30f)
+        ringPaint.color = Palette.withAlpha(if (pressedVisual) Palette.accent else Palette.stroke, a * (if (pressedVisual) 0.45f else 0.25f))
         c.drawCircle(cx, cy, travel(), ringPaint)
         val tr = r * 0.36f
         fillPaint.color = Palette.withAlpha(if (pressedVisual) Palette.thumbActive else Palette.thumb, a * 0.95f)
+        if (pressedVisual) c.drawCircle(cx + thumbX, cy + thumbY, tr, glowPaint)
         c.drawCircle(cx + thumbX, cy + thumbY, tr, fillPaint)
         c.drawCircle(cx + thumbX, cy + thumbY, tr, strokePaint)
         if (cfg.showLabels) {
             val t = if (type == ControlType.STICK_RIGHT) "R" else "L"
-            drawCenteredText(c, t, cx + thumbX, cy + thumbY, tr * 0.9f, Palette.withAlpha(Palette.label, a * 0.55f))
+            drawCenteredText(c, t, cx + thumbX, cy + thumbY, tr * 0.9f, Palette.withAlpha(if (pressedVisual) Palette.accent else Palette.label, a * 0.75f))
         }
     }
 
@@ -291,6 +303,7 @@ class DpadView(context: Context, type: ControlType, model: GamepadModel, cfg: Vi
         val s = min(width, height) - 2 * inset()
         val aw = s / 3f
         val half = s / 2f
+        if (pressedVisual) c.drawPath(cross, glowPaint)
         c.drawPath(cross, fillPaint)
         c.drawPath(cross, strokePaint)
         hlPaint.color = Palette.withAlpha(Palette.fillPressed, a * 0.95f)
@@ -308,13 +321,12 @@ class DpadView(context: Context, type: ControlType, model: GamepadModel, cfg: Vi
             c.restore()
             c.drawPath(cross, strokePaint)
         }
-        // mũi tên nhỏ trên mỗi cánh
         val t = aw * 0.22f
         val off = half - aw * 0.5f
-        fillPaint.color = Palette.withAlpha(Palette.label, a * 0.7f)
         for (d in charArrayOf('U', 'D', 'L', 'R')) {
             val px = cx + when (d) { 'L' -> -off; 'R' -> off; else -> 0f }
             val py = cy + when (d) { 'U' -> -off; 'D' -> off; else -> 0f }
+            fillPaint.color = Palette.withAlpha(if (active(d)) Palette.accent else Palette.label, a * (if (active(d)) 0.95f else 0.7f))
             arrow.reset()
             when (d) {
                 'U' -> { arrow.moveTo(px, py - t); arrow.lineTo(px - t, py + t * 0.7f); arrow.lineTo(px + t, py + t * 0.7f) }

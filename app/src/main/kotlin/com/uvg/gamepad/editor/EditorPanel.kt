@@ -10,13 +10,14 @@ import android.widget.LinearLayout
 import android.widget.Switch
 import android.widget.TextView
 import com.uvg.core.layout.ControlType
+import com.uvg.core.layout.InputMode
 import com.uvg.core.layout.Limits
 import com.uvg.core.layout.PcControlConfig
 import com.uvg.core.layout.Profile
 import com.uvg.gamepad.overlay.Palette
 import kotlin.math.hypot
 
-/** Bảng điều khiển chỉnh sửa: thu gọn/kéo được, các thanh trượt cho nút đang chọn và cho cả cấu hình. */
+/** Bảng điều khiển chỉnh sửa: thu gọn/kéo được, tự ẩn tuỳ chọn không thuộc chế độ hiện tại. */
 class EditorPanel(context: Context, maxContentHeightPx: Int) : LinearLayout(context) {
     interface Listener {
         fun onSelectedSize(v: Float)
@@ -39,6 +40,7 @@ class EditorPanel(context: Context, maxContentHeightPx: Int) : LinearLayout(cont
     private var collapsed = false
 
     private val toggleText = TextView(context)
+    private val titleText = TextView(context)
     private val selectedLabel = TextView(context)
     private val sizeSeek = LabeledSeek(context, "Kích thước nút", Limits.SIZE_MIN, Limits.SIZE_MAX)
     private val opacitySeek = LabeledSeek(context, "Độ trong suốt nút", Limits.OPACITY_MIN, 1f)
@@ -60,12 +62,12 @@ class EditorPanel(context: Context, maxContentHeightPx: Int) : LinearLayout(cont
         setPadding((16f * d).toInt(), (10f * d).toInt(), (16f * d).toInt(), (12f * d).toInt())
 
         val header = LinearLayout(context).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        val title = TextView(context).apply {
+        titleText.apply {
             text = "Chỉnh sửa bố cục"
             textSize = 15f
             setTextColor(Palette.label)
         }
-        header.addView(title, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        header.addView(titleText, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
         toggleText.text = "Thu gọn"
         toggleText.textSize = 12.5f
         toggleText.setTextColor(Palette.accent)
@@ -116,7 +118,7 @@ class EditorPanel(context: Context, maxContentHeightPx: Int) : LinearLayout(cont
         spacingSeek.onChange = { listener?.onSpacing(it) }
         spacingSeek.onStop = {
             listener?.onSpacingEnd()
-            spacingSeek.value = 1f // thanh trượt chỉ là thao tác co/giãn tương đối, trả về giữa
+            spacingSeek.value = 1f
         }
         visibleSwitch.setOnCheckedChangeListener { _, checked -> if (!silent) listener?.onSelectedVisible(checked) }
     }
@@ -124,8 +126,10 @@ class EditorPanel(context: Context, maxContentHeightPx: Int) : LinearLayout(cont
     /** Đồng bộ giao diện với hồ sơ và nút đang chọn mà không kích hoạt listener. */
     fun bind(profile: Profile, selected: ControlType?, selectedPc: PcControlConfig?) {
         silent = true
+        titleText.text = "Chỉnh sửa · ${profile.mode.label}"
         gScaleSeek.value = profile.globalScale
         gOpacitySeek.value = profile.globalOpacity
+        spacingSeek.visibility = if (profile.mode == InputMode.GAMEPAD) View.VISIBLE else View.GONE
         val has = selected != null || selectedPc != null
         selectedLabel.text = when {
             selected != null -> "Đang chọn: ${selected.label}"

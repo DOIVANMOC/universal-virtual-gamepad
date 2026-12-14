@@ -8,11 +8,21 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -25,7 +35,11 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.uvg.gamepad.bridge.ShizukuBridge
@@ -33,12 +47,12 @@ import com.uvg.gamepad.ui.DiagScreen
 import com.uvg.gamepad.ui.GuideScreen
 import com.uvg.gamepad.ui.HomeScreen
 import com.uvg.gamepad.ui.LayoutScreen
+import com.uvg.gamepad.ui.NavIcon
 import com.uvg.gamepad.ui.ProfilesScreen
 import com.uvg.gamepad.ui.Route
 import com.uvg.gamepad.ui.SettingsScreen
 import com.uvg.gamepad.ui.UvgColors
 import com.uvg.gamepad.ui.UvgTheme
-import com.uvg.gamepad.ui.NavIcon
 
 class MainActivity : ComponentActivity() {
     private var route by mutableStateOf(Route.HOME)
@@ -103,30 +117,39 @@ private fun AppRoot(route: Route, onRoute: (Route) -> Unit, overlayAllowed: Bool
         containerColor = UvgColors.bg,
         bottomBar = { if (route.inBottomBar) BottomBar(route, onRoute) },
     ) { padding ->
-        Column(
+        Crossfade(
+            targetState = route,
+            animationSpec = tween(180),
+            label = "screenFade",
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 16.dp),
-        ) {
-            if (!route.inBottomBar) {
-                Text(
-                    text = "‹  Quay lại",
-                    color = UvgColors.accent,
-                    fontSize = 14.sp,
-                    modifier = Modifier
-                        .clickable { onRoute(Route.SETTINGS) }
-                        .padding(bottom = 12.dp),
-                )
-            }
-            when (route) {
-                Route.HOME -> HomeScreen(overlayAllowed, onRoute)
-                Route.LAYOUT -> LayoutScreen(overlayAllowed, onRoute)
-                Route.PROFILES -> ProfilesScreen()
-                Route.SETTINGS -> SettingsScreen(onRoute)
-                Route.GUIDE -> GuideScreen(overlayAllowed, resumeTick)
-                Route.DIAG -> DiagScreen()
+                .padding(padding),
+        ) { currentRoute ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 16.dp),
+            ) {
+                if (!currentRoute.inBottomBar) {
+                    Text(
+                        text = "‹  Quay lại",
+                        color = UvgColors.accent,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier
+                            .clickable { onRoute(Route.SETTINGS) }
+                            .padding(bottom = 12.dp),
+                    )
+                }
+                when (currentRoute) {
+                    Route.HOME -> HomeScreen(overlayAllowed, onRoute)
+                    Route.LAYOUT -> LayoutScreen(overlayAllowed, onRoute)
+                    Route.PROFILES -> ProfilesScreen()
+                    Route.SETTINGS -> SettingsScreen(onRoute)
+                    Route.GUIDE -> GuideScreen(overlayAllowed, resumeTick)
+                    Route.DIAG -> DiagScreen()
+                }
             }
         }
     }
@@ -134,20 +157,55 @@ private fun AppRoot(route: Route, onRoute: (Route) -> Unit, overlayAllowed: Bool
 
 @Composable
 private fun BottomBar(current: Route, onRoute: (Route) -> Unit) {
-    NavigationBar(containerColor = UvgColors.surface, contentColor = UvgColors.text) {
-        for (r in Route.values().filter { it.inBottomBar }) {
-            val selected = r == current
-            NavigationBarItem(
-                selected = selected,
-                onClick = { onRoute(r) },
-                icon = { NavIcon(r, if (selected) UvgColors.accent else UvgColors.textDim) },
-                label = { Text(text = r.title, fontSize = 11.sp) },
-                colors = NavigationBarItemDefaults.colors(
-                    selectedTextColor = UvgColors.accent,
-                    unselectedTextColor = UvgColors.textDim,
-                    indicatorColor = UvgColors.accent.copy(alpha = 0.14f),
-                ),
-            )
+    Column(modifier = Modifier.background(UvgColors.bgSecondary)) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(0.8.dp)
+                .background(UvgColors.outline),
+        )
+        NavigationBar(
+            containerColor = UvgColors.bgSecondary,
+            contentColor = UvgColors.text,
+            windowInsets = WindowInsets.navigationBars,
+            tonalElevation = 0.dp,
+        ) {
+            for (r in Route.values().filter { it.inBottomBar }) {
+                val selected = r == current
+                NavigationBarItem(
+                    selected = selected,
+                    onClick = { onRoute(r) },
+                    icon = {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box(
+                                modifier = Modifier
+                                    .width(22.dp)
+                                    .height(2.5.dp)
+                                    .clip(RoundedCornerShape(2.dp))
+                                    .background(if (selected) UvgColors.accent else Color.Transparent),
+                            )
+                            Box(modifier = Modifier.padding(top = 5.dp)) {
+                                NavIcon(r, if (selected) UvgColors.accent else UvgColors.textDim)
+                            }
+                        }
+                    },
+                    label = {
+                        Text(
+                            text = r.title,
+                            fontSize = 11.sp,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                            maxLines = 1,
+                        )
+                    },
+                    colors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = UvgColors.accent,
+                        selectedTextColor = UvgColors.text,
+                        unselectedIconColor = UvgColors.textDim,
+                        unselectedTextColor = UvgColors.textDim,
+                        indicatorColor = Color.Transparent,
+                    ),
+                )
+            }
         }
     }
 }

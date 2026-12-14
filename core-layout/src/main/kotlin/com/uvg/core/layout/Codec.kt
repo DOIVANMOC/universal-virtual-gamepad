@@ -14,6 +14,7 @@ object Codec {
                 linkedMapOf(
                     "id" to p.id,
                     "name" to p.name,
+                    "mode" to p.mode.name,
                     "scale" to p.globalScale,
                     "opacity" to p.globalOpacity,
                     "controls" to ControlType.values().associate { t ->
@@ -53,6 +54,8 @@ object Codec {
             val id = (m["id"] as? String)?.takeIf { it.isNotBlank() } ?: continue
             if (!seen.add(id)) continue
             val name = (m["name"] as? String)?.takeIf { it.isNotBlank() } ?: "Cấu hình"
+            val modeName = m["mode"] as? String
+            val mode = InputMode.values().firstOrNull { it.name == modeName } ?: InputMode.GAMEPAD
             val defaults = DefaultLayouts.controls()
             val raw = m["controls"] as? Map<*, *>
             val controls = LinkedHashMap<ControlType, ControlConfig>()
@@ -95,7 +98,7 @@ object Codec {
             }
             profiles.add(
                 Profile(
-                    id = id, name = name,
+                    id = id, name = name, mode = mode,
                     globalScale = m.f("scale", 1f).coerceIn(Limits.GLOBAL_SCALE_MIN, Limits.GLOBAL_SCALE_MAX),
                     globalOpacity = m.f("opacity", Limits.DEFAULT_GLOBAL_OPACITY).coerceIn(Limits.GLOBAL_OPACITY_MIN, 1f),
                     controls = controls,

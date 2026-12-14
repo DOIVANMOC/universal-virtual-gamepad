@@ -14,6 +14,7 @@ import android.widget.Toast
 import com.uvg.core.hid.GamepadHid
 import com.uvg.core.layout.ControlType
 import com.uvg.core.layout.GamepadModel
+import com.uvg.core.layout.InputMode
 import com.uvg.core.layout.LayoutOps
 import com.uvg.core.layout.Metrics
 import com.uvg.core.layout.PcInputModel
@@ -25,8 +26,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
- * Quản lý mọi cửa sổ overlay: nút nổi, menu, các điều khiển (mỗi điều khiển một cửa sổ nhỏ để không
- * chặn cảm ứng của game ở vùng trống, và mỗi ngón chạm đi vào đúng cửa sổ của nó nhờ split-touch),
+ * Quản lý mọi cửa sổ overlay: nút nổi, menu, các điều khiển (tách riêng môi trường Tay cầm và Phím PC),
  * và trình chỉnh sửa. Chỉ gọi trên luồng chính.
  */
 class OverlayManager(
@@ -131,7 +131,7 @@ class OverlayManager(
             host.openApp("guide")
             return
         }
-        toast("Đang tạo gamepad ảo…")
+        toast("Đang tạo thiết bị ảo…")
         ShizukuBridge.createDeviceAsync { ok, msg ->
             if (stopped) return@createDeviceAsync
             if (ok) {
@@ -163,7 +163,7 @@ class OverlayManager(
 
     fun toggleControls() {
         if (!gamepadEnabled) {
-            toast("Hãy bật Gamepad trước")
+            toast("Hãy bật thiết bị trước")
             return
         }
         controlsVisible = !controlsVisible
@@ -178,7 +178,7 @@ class OverlayManager(
     private fun onBridge(st: ShizukuBridge.State) {
         if (gamepadEnabled && !st.serviceConnected) {
             disableLocal()
-            toast("Mất kết nối Shizuku: đã tắt gamepad")
+            toast("Mất kết nối Shizuku: đã tắt thiết bị")
         }
         bubble?.status = when {
             !gamepadEnabled -> 0
@@ -198,72 +198,83 @@ class OverlayManager(
         val (sw, sh) = screenSize()
         val profile = AppStore.profiles.value.active
         var added = false
-        for (t in ControlType.values()) {
-            val c = profile.control(t)
-            if (!c.visible) {
-                removeControl(t)
-                continue
-            }
-            val (w, h) = Metrics.sizePx(t, profile, density)
-            val (x, y) = Metrics.topLeft(c.cx, c.cy, w, h, sw, sh)
-            val existing = controlWindows[t]
-            if (existing == null) {
-                val view = ControlFactory.create(context, t, model, viewCfg)
-                view.strength = profile.effectiveAlpha(t)
-                val lp = overlayParams(w, h, x, y, 0)
-                view.alpha = 0f
-                try {
-                    wm.addView(view, lp)
-                } catch (e: Exception) {
-                    Log.e(TAG, "Không thêm được cửa sổ $t", e)
-                    continue
-                }
-                view.animate().alpha(1f).setDuration(if (viewCfg.animations) 140L else 0L).start()
-                controlWindows[t] = ControlWindow(view, lp)
-                added = true
-            } else {
-                existing.view.strength = profile.effectiveAlpha(t)
-                val lp = existing.lp
-                if (lp.width != w || lp.height != h || lp.x != x || lp.y != y) {
-                    lp.width = w; lp.height = h; lp.x = x; lp.y = y
-                    try { wm.updateViewLayout(existing.view, lp) } catch (e: IllegalArgumentException) { }
-                }
-            }
-        }
 
-        val visiblePcIds = HashSet<String>()
-        for (pc in profile.pcControls) {
-            if (!pc.visible) continue
-            visiblePcIds += pc.id
-            val (w, h) = Metrics.pcSizePx(pc, profile, density)
-            val (x, y) = Metrics.topLeft(pc.cx, pc.cy, w, h, sw, sh)
-            val existing = pcControlWindows[pc.id]
-            if (existing == null) {
-                val view = PcControlFactory.create(context, pc, pcModel, viewCfg)
-                view.strength = profile.effectivePcAlpha(pc)
-                val lp = overlayParams(w, h, x, y, 0)
-                view.alpha = 0f
-                try {
-                    wm.addView(view, lp)
-                } catch (e: Exception) {
-                    Log.e(TAG, "Không thêm được cửa sổ PC ${pc.id}", e)
+        if (profile.mode == InputMode.GAMEPAD) {
+            // Tách biệt hoàn toàn: ẩn và nhả toàn bộ phím PC khi đang ở chế độ Tay cầm
+            pcModel.releaseAll()
+            for (id in pcControlWindows.keys.toList()) removePcControl(id)
+
+            for (t in ControlType.values()) {
+                val c = profile.control(t)
+                if (!c.visible) {
+                    removeControl(t)
                     continue
                 }
-                view.animate().alpha(1f).setDuration(if (viewCfg.animations) 140L else 0L).start()
-                pcControlWindows[pc.id] = PcControlWindow(view, lp)
-                added = true
-            } else {
-                existing.view.config = pc
-                existing.view.strength = profile.effectivePcAlpha(pc)
-                val lp = existing.lp
-                if (lp.width != w || lp.height != h || lp.x != x || lp.y != y) {
-                    lp.width = w; lp.height = h; lp.x = x; lp.y = y
-                    try { wm.updateViewLayout(existing.view, lp) } catch (e: IllegalArgumentException) { }
+                val (w, h) = Metrics.sizePx(t, profile, density)
+                val (x, y) = Metrics.topLeft(c.cx, c.cy, w, h, sw, sh)
+                val existing = controlWindows[t]
+                if (existing == null) {
+                    val view = ControlFactory.create(context, t, model, viewCfg)
+                    view.strength = profile.effectiveAlpha(t)
+                    val lp = overlayParams(w, h, x, y, 0)
+                    view.alpha = 0f
+                    try {
+                        wm.addView(view, lp)
+                    } catch (e: Exception) {
+                        Log.e(TAG, "Không thêm được cửa sổ $t", e)
+                        continue
+                    }
+                    view.animate().alpha(1f).setDuration(if (viewCfg.animations) 140L else 0L).start()
+                    controlWindows[t] = ControlWindow(view, lp)
+                    added = true
+                } else {
+                    existing.view.strength = profile.effectiveAlpha(t)
+                    val lp = existing.lp
+                    if (lp.width != w || lp.height != h || lp.x != x || lp.y != y) {
+                        lp.width = w; lp.height = h; lp.x = x; lp.y = y
+                        try { wm.updateViewLayout(existing.view, lp) } catch (e: IllegalArgumentException) { }
+                    }
                 }
             }
+        } else {
+            // Chế độ Phím PC & Chuột: ẩn và nhả toàn bộ nút Tay cầm
+            model.releaseAll()
+            for (t in ControlType.values()) removeControl(t)
+
+            val visiblePcIds = HashSet<String>()
+            for (pc in profile.pcControls) {
+                if (!pc.visible) continue
+                visiblePcIds += pc.id
+                val (w, h) = Metrics.pcSizePx(pc, profile, density)
+                val (x, y) = Metrics.topLeft(pc.cx, pc.cy, w, h, sw, sh)
+                val existing = pcControlWindows[pc.id]
+                if (existing == null) {
+                    val view = PcControlFactory.create(context, pc, pcModel, viewCfg)
+                    view.strength = profile.effectivePcAlpha(pc)
+                    val lp = overlayParams(w, h, x, y, 0)
+                    view.alpha = 0f
+                    try {
+                        wm.addView(view, lp)
+                    } catch (e: Exception) {
+                        Log.e(TAG, "Không thêm được cửa sổ PC ${pc.id}", e)
+                        continue
+                    }
+                    view.animate().alpha(1f).setDuration(if (viewCfg.animations) 140L else 0L).start()
+                    pcControlWindows[pc.id] = PcControlWindow(view, lp)
+                    added = true
+                } else {
+                    existing.view.config = pc
+                    existing.view.strength = profile.effectivePcAlpha(pc)
+                    val lp = existing.lp
+                    if (lp.width != w || lp.height != h || lp.x != x || lp.y != y) {
+                        lp.width = w; lp.height = h; lp.x = x; lp.y = y
+                        try { wm.updateViewLayout(existing.view, lp) } catch (e: IllegalArgumentException) { }
+                    }
+                }
+            }
+            val staleIds = pcControlWindows.keys.filter { it !in visiblePcIds }
+            for (id in staleIds) removePcControl(id)
         }
-        val staleIds = pcControlWindows.keys.filter { it !in visiblePcIds }
-        for (id in staleIds) removePcControl(id)
 
         if (added) raiseBubble()
     }
@@ -414,6 +425,13 @@ class OverlayManager(
             override fun enable() { self.hideMenu(); self.enableGamepad() }
             override fun disable() { self.hideMenu(); self.disableGamepad() }
             override fun toggleControls() { self.hideMenu(); self.toggleControls() }
+            override fun toggleMode() {
+                AppStore.updateProfiles { s ->
+                    val next = if (s.active.mode == InputMode.GAMEPAD) InputMode.PC else InputMode.GAMEPAD
+                    LayoutOps.updateProfile(s, LayoutOps.setMode(s.active, next))
+                }
+                self.refreshMenu()
+            }
             override fun edit() { self.hideMenu(); self.startEditing() }
             override fun toggleProfiles() { self.menuProfilesExpanded = !self.menuProfilesExpanded; self.refreshMenu() }
             override fun selectProfile(id: String) {

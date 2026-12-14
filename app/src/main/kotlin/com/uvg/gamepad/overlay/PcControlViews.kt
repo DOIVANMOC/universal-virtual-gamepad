@@ -8,6 +8,7 @@ import android.graphics.Typeface
 import android.view.MotionEvent
 import android.view.View
 import android.view.animation.DecelerateInterpolator
+import android.view.animation.OvershootInterpolator
 import com.uvg.core.hid.Hat
 import com.uvg.core.hid.MouseButton
 import com.uvg.core.hid.PcKey
@@ -21,7 +22,7 @@ import kotlin.math.roundToInt
 
 /**
  * Khung chung cho các điều khiển PC / Gaming tuỳ chỉnh: phím đơn, joystick WASD,
- * chuột trái/phải và bàn rê chuột.
+ * chuột trái/phải và bàn rê chuột với hiệu ứng nhấn đàn hồi và viền sáng tiếp xúc.
  */
 abstract class PcControlView(
     context: Context,
@@ -53,21 +54,25 @@ abstract class PcControlView(
         style = Paint.Style.STROKE
         strokeWidth = 1.6f * density
     }
+    protected val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 3.8f * density
+    }
     protected val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
         typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     }
 
     protected fun alpha01(): Float = strength * (if (ghost) 0.35f else 1f)
-    protected fun inset(): Float = 3f * density
+    protected fun inset(): Float = 3.5f * density
 
     protected fun showPressed(p: Boolean) {
         if (pressedVisual == p) return
         pressedVisual = p
         if (cfg.animations) {
-            val s = if (p) 0.93f else 1f
-            animate().scaleX(s).scaleY(s).setDuration(if (p) 50L else 120L)
-                .setInterpolator(DecelerateInterpolator()).start()
+            val s = if (p) 0.90f else 1f
+            animate().scaleX(s).scaleY(s).setDuration(if (p) 45L else 150L)
+                .setInterpolator(if (p) DecelerateInterpolator() else OvershootInterpolator(1.35f)).start()
         } else {
             scaleX = 1f
             scaleY = 1f
@@ -81,8 +86,9 @@ abstract class PcControlView(
 
     protected fun applyBasePaints() {
         val a = alpha01()
-        fillPaint.color = Palette.withAlpha(if (pressedVisual) Palette.fillPressed else Palette.fill, a * (if (pressedVisual) 0.95f else 0.66f))
-        strokePaint.color = Palette.withAlpha(if (pressedVisual) Palette.strokePressed else Palette.stroke, a * 0.9f)
+        fillPaint.color = Palette.withAlpha(if (pressedVisual) Palette.fillPressed else Palette.fill, a * (if (pressedVisual) 0.95f else 0.70f))
+        strokePaint.color = Palette.withAlpha(if (pressedVisual) Palette.strokePressed else Palette.stroke, a * (if (pressedVisual) 1f else 0.85f))
+        glowPaint.color = Palette.withAlpha(Palette.accent, a * 0.32f)
     }
 
     protected fun drawCenteredText(c: Canvas, text: String, cx: Float, cy: Float, size: Float, color: Int) {
@@ -124,6 +130,7 @@ class PcKeyButtonView(
         val i = inset()
         rect.set(i, i, width - i, height - i)
         val rad = rect.height() * 0.28f
+        if (pressedVisual) c.drawRoundRect(rect, rad, rad, glowPaint)
         c.drawRoundRect(rect, rad, rad, fillPaint)
         c.drawRoundRect(rect, rad, rad, strokePaint)
         if (cfg.showLabels) {
@@ -189,16 +196,18 @@ class WasdStickView(
         val cy = height / 2f
         val r = baseRadius()
         val a = alpha01()
+        if (pressedVisual) c.drawCircle(cx, cy, r, glowPaint)
         c.drawCircle(cx, cy, r, fillPaint)
         c.drawCircle(cx, cy, r, strokePaint)
-        ringPaint.color = Palette.withAlpha(Palette.stroke, a * 0.30f)
+        ringPaint.color = Palette.withAlpha(if (pressedVisual) Palette.accent else Palette.stroke, a * (if (pressedVisual) 0.45f else 0.25f))
         c.drawCircle(cx, cy, travel(), ringPaint)
         val tr = r * 0.36f
         fillPaint.color = Palette.withAlpha(if (pressedVisual) Palette.thumbActive else Palette.thumb, a * 0.95f)
+        if (pressedVisual) c.drawCircle(cx + thumbX, cy + thumbY, tr, glowPaint)
         c.drawCircle(cx + thumbX, cy + thumbY, tr, fillPaint)
         c.drawCircle(cx + thumbX, cy + thumbY, tr, strokePaint)
         if (cfg.showLabels) {
-            drawCenteredText(c, "WASD", cx + thumbX, cy + thumbY, tr * 0.56f, Palette.withAlpha(Palette.accent, a * 0.8f))
+            drawCenteredText(c, "WASD", cx + thumbX, cy + thumbY, tr * 0.56f, Palette.withAlpha(Palette.accent, a * 0.85f))
         }
     }
 
@@ -273,6 +282,7 @@ class MouseButtonView(
         val i = inset()
         rect.set(i, i, width - i, height - i)
         val rad = rect.height() * 0.34f
+        if (pressedVisual) c.drawRoundRect(rect, rad, rad, glowPaint)
         c.drawRoundRect(rect, rad, rad, fillPaint)
         c.drawRoundRect(rect, rad, rad, strokePaint)
         if (cfg.showLabels) {
@@ -316,11 +326,16 @@ class MousePadView(
     private var pointerId = -1
     private var lastX = 0f
     private var lastY = 0f
+    private var touchX = -1f
+    private var touchY = -1f
     private var carryX = 0f
     private var carryY = 0f
     private val guidePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = 1f * density
+    }
+    private val touchRingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
     }
 
     override fun onDraw(c: Canvas) {
@@ -328,16 +343,23 @@ class MousePadView(
         val i = inset()
         rect.set(i, i, width - i, height - i)
         val rad = 16f * density
+        if (pressedVisual) c.drawRoundRect(rect, rad, rad, glowPaint)
         c.drawRoundRect(rect, rad, rad, fillPaint)
         c.drawRoundRect(rect, rad, rad, strokePaint)
 
         val a = alpha01()
         val cx = width / 2f
         val cy = height / 2f
-        guidePaint.color = Palette.withAlpha(Palette.stroke, a * 0.25f)
+        guidePaint.color = Palette.withAlpha(if (pressedVisual) Palette.accent else Palette.stroke, a * 0.25f)
         val arm = min(rect.width(), rect.height()) * 0.12f
         c.drawLine(cx - arm, cy, cx + arm, cy, guidePaint)
         c.drawLine(cx, cy - arm, cx, cy + arm, guidePaint)
+
+        if (pressedVisual && touchX >= 0f && touchY >= 0f) {
+            touchRingPaint.color = Palette.withAlpha(Palette.accent, a * 0.22f)
+            c.drawCircle(touchX, touchY, 18f * density, touchRingPaint)
+            c.drawCircle(touchX, touchY, 18f * density, glowPaint)
+        }
 
         if (cfg.showLabels) {
             drawCenteredText(
@@ -357,6 +379,8 @@ class MousePadView(
                 pointerId = e.getPointerId(0)
                 lastX = e.getX(0)
                 lastY = e.getY(0)
+                touchX = lastX
+                touchY = lastY
                 carryX = 0f
                 carryY = 0f
                 showPressed(true)
@@ -366,6 +390,8 @@ class MousePadView(
                 if (i >= 0) {
                     val x = e.getX(i)
                     val y = e.getY(i)
+                    touchX = x
+                    touchY = y
                     val sensitivity = 1.25f / density.coerceAtLeast(1f) * 2.2f
                     carryX += (x - lastX) * sensitivity
                     carryY += (y - lastY) * sensitivity
@@ -378,6 +404,7 @@ class MousePadView(
                         carryY -= dy
                         pcModel.moveMouse(dx, dy)
                     }
+                    invalidate()
                 }
             }
             MotionEvent.ACTION_POINTER_UP -> if (e.getPointerId(e.actionIndex) == pointerId) release()
@@ -389,9 +416,12 @@ class MousePadView(
     override fun release() {
         if (pointerId == -1) return
         pointerId = -1
+        touchX = -1f
+        touchY = -1f
         carryX = 0f
         carryY = 0f
         showPressed(false)
+        invalidate()
     }
 }
 

@@ -38,16 +38,31 @@ fun DiagScreen() {
         out = "== $title ==\n$text\n\n$out"
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         ScreenTitle("Chẩn đoán nâng cao", "Kiểm tra /dev/uhid và tín hiệu thiết bị trên Android")
 
-        Panel {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SectionLabel("Trạng thái")
-            StatusRow("Shizuku", if (bridge.shizukuRunning) 2 else 0, bridge.shizukuInfo.ifEmpty { "Chưa chạy" })
-            StatusRow("Quyền Shizuku", if (bridge.permissionGranted) 2 else 0, if (bridge.permissionGranted) "Đã cấp" else "Chưa cấp")
-            StatusRow("Dịch vụ shell", if (bridge.serviceConnected) 2 else 0, if (bridge.serviceConnected) "Đã kết nối" else "Chưa kết nối")
-            StatusRow("Thiết bị đã tạo", if (bridge.deviceCreated) 2 else 0, if (bridge.deviceCreated) "Đã tạo" else "Chưa tạo")
-            StatusRow("Android đã mở thiết bị", if (bridge.deviceOpened) 2 else 0, if (bridge.deviceOpened) "Đã mở" else "Chưa mở")
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(UvgColors.bgSecondary)
+                    .border(BorderStroke(0.8.dp, UvgColors.outline), RoundedCornerShape(12.dp))
+                    .padding(horizontal = 14.dp, vertical = 4.dp),
+            ) {
+                Column {
+                    StatusRow("Shizuku", if (bridge.shizukuRunning) 2 else 0, bridge.shizukuInfo.ifEmpty { "Chưa chạy" })
+                    HairlineDivider()
+                    StatusRow("Quyền Shizuku", if (bridge.permissionGranted) 2 else 0, if (bridge.permissionGranted) "Đã cấp" else "Chưa cấp")
+                    HairlineDivider()
+                    StatusRow("Dịch vụ shell", if (bridge.serviceConnected) 2 else 0, if (bridge.serviceConnected) "Đã kết nối" else "Chưa kết nối")
+                    HairlineDivider()
+                    StatusRow("Thiết bị đã tạo", if (bridge.deviceCreated) 2 else 0, if (bridge.deviceCreated) "Đã tạo" else "Chưa tạo")
+                    HairlineDivider()
+                    StatusRow("Android đã mở thiết bị", if (bridge.deviceOpened) 2 else 0, if (bridge.deviceOpened) "Đã mở" else "Chưa mở")
+                }
+            }
         }
 
         Panel {
@@ -89,9 +104,9 @@ fun DiagScreen() {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(10.dp))
                         .background(Color(0xFF06080C))
-                        .border(BorderStroke(1.dp, UvgColors.outline), RoundedCornerShape(12.dp))
+                        .border(BorderStroke(0.8.dp, UvgColors.outline), RoundedCornerShape(10.dp))
                         .padding(12.dp),
                 ) {
                     SelectionContainer {

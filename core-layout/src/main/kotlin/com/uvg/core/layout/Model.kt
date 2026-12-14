@@ -3,6 +3,12 @@ package com.uvg.core.layout
 import com.uvg.core.hid.GamepadButton
 import com.uvg.core.hid.PcKey
 
+/** Hai môi trường điều khiển tách biệt: Tay cầm (Gamepad) hoặc Phím PC & Chuột. */
+enum class InputMode(val label: String) {
+    GAMEPAD("Tay cầm"),
+    PC("Phím PC"),
+}
+
 enum class ControlKind { STICK, DPAD, BUTTON }
 
 /** Nhóm điều khiển, dùng cho chỉnh khoảng cách (ví dụ nhóm FACE = A/B/X/Y). */
@@ -106,6 +112,7 @@ data class PcControlConfig(
 data class Profile(
     val id: String,
     val name: String,
+    val mode: InputMode = InputMode.GAMEPAD,
     val globalScale: Float = 1f,
     val globalOpacity: Float = Limits.DEFAULT_GLOBAL_OPACITY,
     val controls: Map<ControlType, ControlConfig> = DefaultLayouts.controls(),

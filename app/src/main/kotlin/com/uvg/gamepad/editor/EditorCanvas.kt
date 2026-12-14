@@ -12,6 +12,7 @@ import android.widget.FrameLayout
 import com.uvg.core.layout.ControlConfig
 import com.uvg.core.layout.ControlType
 import com.uvg.core.layout.GamepadModel
+import com.uvg.core.layout.InputMode
 import com.uvg.core.layout.LayoutOps
 import com.uvg.core.layout.Metrics
 import com.uvg.core.layout.PcControlConfig
@@ -25,9 +26,8 @@ import com.uvg.gamepad.overlay.PcControlView
 import com.uvg.gamepad.overlay.ViewConfig
 
 /**
- * Vùng chỉnh sửa: dùng chính các View điều khiển thật (nên xem trước đúng 100%) nhưng tắt tương tác.
- * Chạm để chọn, kéo để di chuyển, chụm hai ngón để đổi cỡ nút đang chọn.
- * Hỗ trợ cả nút Gamepad chuẩn và các phím Gaming/PC mở rộng.
+ * Vùng chỉnh sửa: dùng chính các View điều khiển thật nhưng tách riêng theo chế độ của hồ sơ
+ * (chỉ hiện nút Tay cầm khi ở chế độ GAMEPAD, chỉ hiện phím PC & Chuột khi ở chế độ PC).
  */
 class EditorCanvas(context: Context, private val viewCfg: ViewConfig, initial: Profile) : FrameLayout(context) {
     var profile: Profile = initial
@@ -65,12 +65,13 @@ class EditorCanvas(context: Context, private val viewCfg: ViewConfig, initial: P
     private val scaleDetector = ScaleGestureDetector(context, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
         override fun onScale(detector: ScaleGestureDetector): Boolean {
             val t = selected
-            if (t != null) {
+            if (t != null && profile.mode == InputMode.GAMEPAD) {
                 val cur = profile.control(t).sizeScale
                 updateControl(t, true) { it.copy(sizeScale = cur * detector.scaleFactor) }
                 return true
             }
             val pcId = selectedPcId ?: return false
+            if (profile.mode != InputMode.PC) return false
             val pc = profile.pcControl(pcId) ?: return false
             updatePcControl(pcId, true) { it.copy(sizeScale = pc.sizeScale * detector.scaleFactor) }
             return true
@@ -91,6 +92,11 @@ class EditorCanvas(context: Context, private val viewCfg: ViewConfig, initial: P
 
     fun setProfile(p: Profile) {
         profile = p
+        if (profile.mode == InputMode.GAMEPAD) {
+            selectedPcId = null
+        } else {
+            selected = null
+        }
         if (selectedPcId != null && profile.pcControl(selectedPcId!!) == null) {
             selectedPcId = null
         }
@@ -157,12 +163,15 @@ class EditorCanvas(context: Context, private val viewCfg: ViewConfig, initial: P
     }
 
     private fun refreshVisuals() {
+        val isGamepad = profile.mode == InputMode.GAMEPAD
         for ((t, v) in views) {
+            v.visibility = if (isGamepad) View.VISIBLE else View.GONE
             v.strength = profile.effectiveAlpha(t)
             v.ghost = !profile.control(t).visible
         }
         for (pc in profile.pcControls) {
             val v = pcViews[pc.id] ?: continue
+            v.visibility = if (!isGamepad) View.VISIBLE else View.GONE
             v.strength = profile.effectivePcAlpha(pc)
             v.ghost = !pc.visible
         }
@@ -171,31 +180,37 @@ class EditorCanvas(context: Context, private val viewCfg: ViewConfig, initial: P
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.getSize(heightMeasureSpec))
-        for ((t, v) in views) {
-            val (w, h) = Metrics.sizePx(t, profile, d)
-            v.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
-        }
-        for (pc in profile.pcControls) {
-            val v = pcViews[pc.id] ?: continue
-            val (w, h) = Metrics.pcSizePx(pc, profile, d)
-            v.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
+        if (profile.mode == InputMode.GAMEPAD) {
+            for ((t, v) in views) {
+                val (w, h) = Metrics.sizePx(t, profile, d)
+                v.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
+            }
+        } else {
+            for (pc in profile.pcControls) {
+                val v = pcViews[pc.id] ?: continue
+                val (w, h) = Metrics.pcSizePx(pc, profile, d)
+                v.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
+            }
         }
     }
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         val sw = right - left
         val sh = bottom - top
-        for ((t, v) in views) {
-            val c = profile.control(t)
-            val (w, h) = Metrics.sizePx(t, profile, d)
-            val (x, y) = Metrics.topLeft(c.cx, c.cy, w, h, sw, sh)
-            v.layout(x, y, x + w, y + h)
-        }
-        for (pc in profile.pcControls) {
-            val v = pcViews[pc.id] ?: continue
-            val (w, h) = Metrics.pcSizePx(pc, profile, d)
-            val (x, y) = Metrics.topLeft(pc.cx, pc.cy, w, h, sw, sh)
-            v.layout(x, y, x + w, y + h)
+        if (profile.mode == InputMode.GAMEPAD) {
+            for ((t, v) in views) {
+                val c = profile.control(t)
+                val (w, h) = Metrics.sizePx(t, profile, d)
+                val (x, y) = Metrics.topLeft(c.cx, c.cy, w, h, sw, sh)
+                v.layout(x, y, x + w, y + h)
+            }
+        } else {
+            for (pc in profile.pcControls) {
+                val v = pcViews[pc.id] ?: continue
+                val (w, h) = Metrics.pcSizePx(pc, profile, d)
+                val (x, y) = Metrics.topLeft(pc.cx, pc.cy, w, h, sw, sh)
+                v.layout(x, y, x + w, y + h)
+            }
         }
     }
 
@@ -212,8 +227,12 @@ class EditorCanvas(context: Context, private val viewCfg: ViewConfig, initial: P
 
     override fun dispatchDraw(canvas: Canvas) {
         super.dispatchDraw(canvas)
-        val v: View? = selected?.let { views[it] } ?: selectedPcId?.let { pcViews[it] }
-        if (v == null) return
+        val v: View? = if (profile.mode == InputMode.GAMEPAD) {
+            selected?.let { views[it] }
+        } else {
+            selectedPcId?.let { pcViews[it] }
+        }
+        if (v == null || v.visibility != View.VISIBLE) return
         val pad = 5f * d
         box.set(v.left - pad, v.top - pad, v.right + pad, v.bottom + pad)
         canvas.drawRoundRect(box, 14f * d, 14f * d, outline)
@@ -222,7 +241,7 @@ class EditorCanvas(context: Context, private val viewCfg: ViewConfig, initial: P
     private fun hitTestPc(x: Float, y: Float): String? {
         for (pc in profile.pcControls.asReversed()) {
             val v = pcViews[pc.id] ?: continue
-            if (x >= v.left && x <= v.right && y >= v.top && y <= v.bottom) return pc.id
+            if (v.visibility == View.VISIBLE && x >= v.left && x <= v.right && y >= v.top && y <= v.bottom) return pc.id
         }
         return null
     }
@@ -230,7 +249,7 @@ class EditorCanvas(context: Context, private val viewCfg: ViewConfig, initial: P
     private fun hitTestPad(x: Float, y: Float): ControlType? {
         for (t in views.keys.toList().asReversed()) {
             val v = views.getValue(t)
-            if (x >= v.left && x <= v.right && y >= v.top && y <= v.bottom) return t
+            if (v.visibility == View.VISIBLE && x >= v.left && x <= v.right && y >= v.top && y <= v.bottom) return t
         }
         return null
     }
@@ -246,17 +265,19 @@ class EditorCanvas(context: Context, private val viewCfg: ViewConfig, initial: P
         }
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                val hitPc = hitTestPc(e.x, e.y)
-                if (hitPc != null) {
+                if (profile.mode == InputMode.PC) {
+                    val hitPc = hitTestPc(e.x, e.y)
                     selectPc(hitPc)
                     dragging = null
                     draggingPcId = hitPc
-                    downX = e.x
-                    downY = e.y
-                    val pc = profile.pcControl(hitPc)
-                    if (pc != null) {
-                        startCx = pc.cx
-                        startCy = pc.cy
+                    if (hitPc != null) {
+                        downX = e.x
+                        downY = e.y
+                        val pc = profile.pcControl(hitPc)
+                        if (pc != null) {
+                            startCx = pc.cx
+                            startCy = pc.cy
+                        }
                     }
                 } else {
                     val hit = hitTestPad(e.x, e.y)

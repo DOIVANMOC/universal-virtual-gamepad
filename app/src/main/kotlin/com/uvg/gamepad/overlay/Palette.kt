@@ -2,22 +2,22 @@ package com.uvg.gamepad.overlay
 
 import android.graphics.Color
 
-/** Bảng màu tối giản đồng bộ với giao diện chính: nền tối sâu, chữ sáng, điểm nhấn xanh ngọc. */
+/** Bảng màu Đen - Đỏ - Trắng đồng bộ với giao diện chính (#07080A / #E62E3D / #FFFFFF). */
 object Palette {
-    val fill = Color.parseColor("#18202B")
-    val fillPressed = Color.parseColor("#354558")
-    val stroke = Color.parseColor("#9FB2C6")
-    val strokePressed = Color.parseColor("#DCE8F5")
-    val thumb = Color.parseColor("#2A3544")
-    val thumbActive = Color.parseColor("#4C637C")
-    val label = Color.parseColor("#EDF2F7")
-    val accent = Color.parseColor("#64E6D8")
-    val warn = Color.parseColor("#F0C165")
-    val off = Color.parseColor("#7A8794")
-    val faceA = Color.parseColor("#8FD0A8")
-    val faceB = Color.parseColor("#E39A9A")
-    val faceX = Color.parseColor("#8FB9E8")
-    val faceY = Color.parseColor("#E8D28F")
+    val fill = Color.parseColor("#0E1015")
+    val fillPressed = Color.parseColor("#2A1217")
+    val stroke = Color.parseColor("#A1A8B3")
+    val strokePressed = Color.parseColor("#E62E3D")
+    val thumb = Color.parseColor("#161920")
+    val thumbActive = Color.parseColor("#3D161D")
+    val label = Color.parseColor("#FFFFFF")
+    val accent = Color.parseColor("#E62E3D")
+    val warn = Color.parseColor("#F59E0B")
+    val off = Color.parseColor("#6B7280")
+    val faceA = Color.parseColor("#4ADE80")
+    val faceB = Color.parseColor("#E62E3D")
+    val faceX = Color.parseColor("#60A5FA")
+    val faceY = Color.parseColor("#FBBF24")
 
     fun withAlpha(color: Int, a: Float): Int =
         (color and 0x00FFFFFF) or ((a.coerceIn(0f, 1f) * 255f).toInt() shl 24)

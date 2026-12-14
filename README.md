@@ -1,43 +1,27 @@
-# Universal Virtual Gamepad 0.2
+# Universal Virtual Gamepad (v0.3.0)
 
-Gamepad ảo nổi trên màn hình Android. Các nút tạo ra **thiết bị tay cầm thật** ở kernel (UHID) qua Shizuku,
-nên game có hỗ trợ tay cầm nhận như đang cắm tay cầm. Không cần root.
+Ứng dụng tạo **Gamepad ảo** và **Bàn phím PC & Chuột ảo** nổi trên màn hình Android thông qua thiết bị **UHID thật ở kernel** (qua Shizuku, không cần root). Game và ứng dụng trên Android nhận diện như tay cầm hoặc bàn phím/chuột phần cứng thật.
 
-## Cài đặt bản này lên dự án đang mở
-1. Giải nén zip ra thư mục tạm, copy **toàn bộ nội dung thư mục `UniversalVirtualGamepad` bên trong** đè lên thư mục dự án
-   (nơi có `settings.gradle.kts`), chọn Replace. Không ảnh hưởng `local.properties` và `.idea`.
-2. Android Studio: **File → Sync Project with Gradle Files**, rồi **Build → Make Project**.
-3. Có lỗi đỏ ở tab Build thì copy nguyên văn gửi lại để sửa.
+## Tính năng nổi bật (v0.3.0)
+- **Hai môi trường tách biệt**:
+  - **Gamepad**: Cần trái, cần phải, D-Pad, A/B/X/Y, L1/R1, L2/R2, Select, Start, Home; bật/tắt nhanh cụm nút trái/phải và từng nút riêng lẻ.
+  - **PC & Mouse**: Joystick WASD, phím bàn phím PC tùy chọn (Space, Esc, E, F, Shift, Ctrl…), Chuột trái (LMB), Chuột phải (RMB) và Bàn rê chuột (Mouse Pad) qua UHID Keyboard + Mouse.
+- **Giao diện Đen – Đỏ – Trắng**: Thiết kế tối giản phong cách gaming utility với bảng màu `#07080A` / `#E62E3D` / `#FFFFFF`, thanh điều hướng 4 tab (**Trang chủ**, **Bố cục**, **Cấu hình**, **Cài đặt**) và danh sách kiểm tra trạng thái hệ thống rõ ràng.
+- **Trình chỉnh sửa bố cục**: Chỉnh ngay trên màn hình game hoặc trong ứng dụng — kéo thả, chụm hai ngón đổi kích thước, chỉnh độ trong suốt, giãn khoảng cách cụm A/B/X/Y, lưu nhiều cấu hình theo từng tựa game (DataStore).
+- **Cài đặt & Chẩn đoán**: Tùy chỉnh vùng chết cần analog, rung phản hồi (Haptic Feedback), hiệu ứng nhấn, hiển thị nhãn nút, kèm công cụ chẩn đoán `/dev/uhid` và `dumpsys input`.
 
-## Dùng thử
-1. Chạy app, vào **Cài đặt → Hướng dẫn cấp quyền**, làm 5 bước (overlay, thông báo, Shizuku, quyền Shizuku, dịch vụ shell).
-2. Ở **Trang chủ** chạm nút nguồn: nút nổi xuất hiện, Android nhận gamepad (trạng thái "Android đã nhận").
-3. Mở game có hỗ trợ tay cầm. Chạm nút nổi để mở menu: Bật/Tắt Gamepad, Ẩn/hiện nút, Chỉnh sửa bố cục, Chọn cấu hình, Cài đặt.
-4. Cần kiểm tra bằng app thử tay cầm: **Cài đặt → Chẩn đoán nâng cao** có sẵn demo 20 giây và nút xem Android phân loại thiết bị.
+## Hướng dẫn sử dụng nhanh
+1. Cài đặt APK và mở ứng dụng.
+2. Vào **Cài đặt → Hướng dẫn cấp quyền** và hoàn tất 5 bước (quyền hiển thị trên ứng dụng khác, thông báo, khởi chạy Shizuku, cấp quyền Shizuku, kết nối dịch vụ shell).
+3. Ở **Trang chủ**, chọn môi trường **Gamepad** hoặc **PC & Mouse**, sau đó chạm nút nguồn để kích hoạt thiết bị UHID và thanh điều khiển nổi.
+4. Mở game hoặc ứng dụng kiểm tra tay cầm/bàn phím để sử dụng.
 
-## Tính năng
-- Overlay: cần trái, D-Pad, A/B/X/Y, L1/R1, L2/R2, Start/Select, Home; cần phải có sẵn nhưng ẩn (bật trong trình chỉnh sửa).
-  Cần analog có giá trị liên tục; nhấn giữ/nhả chính xác; đa chạm; nhả mọi nút khi tắt overlay/dừng service/mất Shizuku.
-- Trình chỉnh sửa (ngay trên game hoặc trong app): kéo thả, chụm hai ngón đổi cỡ, độ trong suốt từng nút và chung,
-  ẩn nút, giãn khoảng cách A/B/X/Y, khôi phục mặc định. Nhiều cấu hình, tự động lưu (DataStore).
-- Foreground service, nút nổi kéo được (tự dính cạnh), menu nhỏ gọn.
+## Build từ mã nguồn
+1. Mở thư mục dự án trong **Android Studio** (JDK 17, Android SDK 35).
+2. Chọn **File → Sync Project with Gradle Files**, sau đó **Build → Build Bundle(s) / APK(s) → Build APK(s)**.
+3. File APK đầu ra nằm tại: `app/build/outputs/apk/debug/app-debug.apk`.
 
-## Trạng thái kiểm chứng (nói thẳng)
-| Phần | Đã kiểm chứng bằng |
-|---|---|
-| Lõi HID/UHID (`core-hid`) | 233 kiểm thử; ABI khớp `linux/uhid.h` thật; descriptor và report giải mã lại bằng hid-tools; chạy thật trên máy S25 FE ở bản spike |
-| Mô hình bố cục, JSON, hình học cần/D-Pad, đa chạm (`core-layout`) | 340 kiểm thử, gồm kiểm tra bố cục mặc định không đè nhau trên 3 cỡ màn hình |
-| Mã overlay/editor/Shizuku/DataStore (View, không Compose) | Biên dịch sạch với `android.jar` API 35; thư viện ngoài thay bằng stub |
-| Giao diện Compose (`ui/`, `MainActivity`) | **Chưa biên dịch lần nào** |
-| Hành vi trên máy thật: overlay đa chạm, độ mượt, game cụ thể | **Chưa thử** |
-
-Không có gì ở đây chứng minh "tương thích mọi game"; chỉ game bạn thử mới được tính.
-
-## Việc cần kiểm tra trên máy thật
-- Các nút nhấn giữ cùng lúc (cần + nút) có hoạt động; xoay màn hình; đổi app rồi quay lại.
-- L2/R2: descriptor báo là trục BRAKE/GAS kèm nút L2/R2; một số game chỉ đọc LTRIGGER/RTRIGGER.
-- Cần phải chỉ có khi bật trong trình chỉnh sửa. Ngoài ra Android 12+ có thể chặn cảm ứng xuyên qua overlay quá đục (cửa sổ không dùng alpha, chỉ vẽ trong suốt).
-
-## Cấu trúc
-`core-hid` (HID/UHID) · `core-layout` (mô hình, JSON, hình học) · `app` (overlay, editor, Shizuku, giao diện)
-`tools/` kiểm chứng: `./gradlew :core-hid:selfTest :core-layout:selfTest`
+## Cấu trúc dự án
+- `core-hid`: Tạo descriptor & mã hóa HID/UHID cho Gamepad (`GamepadHid`) và Bàn phím/Chuột PC (`PcHid`).
+- `core-layout`: Mô hình dữ liệu, JSON codec, hình học nút & cấu hình đa môi trường (`GAMEPAD` / `PC`).
+- `app`: Giao diện Jetpack Compose, Shizuku Bridge, Overlay Service và trình chỉnh sửa trực quan.

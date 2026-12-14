@@ -17,6 +17,7 @@ class MenuView(context: Context) : LinearLayout(context) {
         fun enable()
         fun disable()
         fun toggleControls()
+        fun toggleMode()
         fun edit()
         fun toggleProfiles()
         fun selectProfile(id: String)
@@ -43,12 +44,13 @@ class MenuView(context: Context) : LinearLayout(context) {
         item("Tắt Gamepad", enabled = enabled) { a.disable() }
         divider()
         item(if (controlsVisible) "Ẩn toàn bộ nút" else "Hiện toàn bộ nút", enabled = enabled) { a.toggleControls() }
+        item("Chế độ: ${profiles.active.mode.label}  ⇄", accent = true) { a.toggleMode() }
         item("Chỉnh sửa bố cục") { a.edit() }
         item("Cấu hình: ${profiles.active.name}  ›") { a.toggleProfiles() }
         if (expanded) {
             for (p in profiles.profiles) {
                 val mark = if (p.id == profiles.activeId) "•  " else "    "
-                item(mark + p.name, accent = p.id == profiles.activeId, indent = true) { a.selectProfile(p.id) }
+                item("$mark${p.name} (${p.mode.label})", accent = p.id == profiles.activeId, indent = true) { a.selectProfile(p.id) }
             }
         }
         divider()

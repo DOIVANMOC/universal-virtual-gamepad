@@ -11,7 +11,9 @@ import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +22,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -69,44 +72,43 @@ fun GuideScreen(overlayAllowed: Boolean, resumeTick: Int) {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         ScreenTitle("Hướng dẫn cấp quyền", "Làm lần lượt từ trên xuống ($doneCount/5 bước)")
 
-        // Thanh tiến độ
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(6.dp)
-                .clip(RoundedCornerShape(50))
+                .clip(RoundedCornerShape(4.dp))
                 .background(UvgColors.outline),
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth(doneCount / 5f)
                     .height(6.dp)
-                    .clip(RoundedCornerShape(50))
+                    .clip(RoundedCornerShape(4.dp))
                     .background(UvgColors.accent),
             )
         }
 
-        StepCard(1, "Cho phép hiển thị trên ứng dụng khác", overlayAllowed) {
-            BodyText("Cần để vẽ gamepad nổi lên trên game. Bật công tắc cho Universal Gamepad rồi quay lại.", dim = true)
+        StepBlock(1, "Cho phép hiển thị trên ứng dụng khác", overlayAllowed) {
+            BodyText("Cần để vẽ gamepad nổi lên trên game. Bật công tắc cho Universal Virtual Gamepad rồi quay lại.", dim = true)
             PrimaryButton(text = if (overlayAllowed) "Đã cấp: mở lại cài đặt" else "Mở cài đặt quyền", modifier = Modifier.fillMaxWidth()) {
                 ctx.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${ctx.packageName}")))
             }
         }
 
-        StepCard(2, "Cho phép thông báo (khuyến nghị)", notifOk) {
+        StepBlock(2, "Cho phép thông báo (khuyến nghị)", notifOk) {
             BodyText("Để thấy thông báo nút nổi đang chạy và dừng nhanh từ thanh thông báo.", dim = true)
             GhostButton(text = "Cho phép thông báo", modifier = Modifier.fillMaxWidth()) {
                 if (Build.VERSION.SDK_INT >= 33) {
                     notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                 } else {
                     ctx.startActivity(
-                        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName)
+                        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName),
                     )
                 }
             }
         }
 
-        StepCard(3, "Cài và khởi động Shizuku", bridge.shizukuRunning) {
+        StepBlock(3, "Cài và khởi động Shizuku", bridge.shizukuRunning) {
             BodyText("Shizuku cho app quyền shell để tạo tay cầm ảo thật. Không cần root.", dim = true)
             BodyText("1. Cài Shizuku từ Google Play.\n2. Vào Tùy chọn nhà phát triển, bật Gỡ lỗi không dây (cần Wi-Fi).\n3. Trong Shizuku chọn Start via Wireless debugging, ghép nối bằng mã rồi bấm Start.\n4. Sau mỗi lần khởi động lại máy, phải bật lại Shizuku.")
             BodyText("Lưu ý: trên một số máy, khi Shizuku đang chạy qua Gỡ lỗi không dây thì máy tính không còn nhận điện thoại qua USB. Hãy cài/chạy app từ Android Studio trước khi bật Shizuku.", dim = true)
@@ -119,14 +121,14 @@ fun GuideScreen(overlayAllowed: Boolean, resumeTick: Int) {
             }
         }
 
-        StepCard(4, "Cấp quyền Shizuku cho ứng dụng", bridge.permissionGranted) {
+        StepBlock(4, "Cấp quyền Shizuku cho ứng dụng", bridge.permissionGranted) {
             BodyText("Bấm nút dưới đây rồi chọn Cho phép trong hộp thoại của Shizuku.", dim = true)
             PrimaryButton(text = "Cấp quyền", modifier = Modifier.fillMaxWidth(), enabled = bridge.shizukuRunning) {
                 Toast.makeText(ctx, ShizukuBridge.requestPermission(), Toast.LENGTH_SHORT).show()
             }
         }
 
-        StepCard(5, "Kết nối dịch vụ quyền shell", bridge.serviceConnected) {
+        StepBlock(5, "Kết nối dịch vụ quyền shell", bridge.serviceConnected) {
             BodyText("Dịch vụ này sẽ tạo thiết bị tay cầm ảo. Nó cũng tự kết nối khi bạn bật Gamepad.", dim = true)
             PrimaryButton(text = "Kết nối", modifier = Modifier.fillMaxWidth(), enabled = bridge.permissionGranted) { ShizukuBridge.connectService() }
         }
@@ -139,24 +141,32 @@ fun GuideScreen(overlayAllowed: Boolean, resumeTick: Int) {
 }
 
 @Composable
-private fun StepCard(index: Int, title: String, done: Boolean, content: @Composable ColumnScope.() -> Unit) {
-    Panel(highlight = done) {
+private fun StepBlock(index: Int, title: String, done: Boolean, content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (done) UvgColors.surface else UvgColors.bgSecondary)
+            .border(BorderStroke(0.8.dp, if (done) UvgColors.ok.copy(alpha = 0.4f) else UvgColors.outline), RoundedCornerShape(12.dp))
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Box(
                 modifier = Modifier
-                    .size(28.dp)
+                    .size(26.dp)
                     .clip(CircleShape)
-                    .background(if (done) UvgColors.ok.copy(alpha = 0.2f) else UvgColors.outline),
+                    .background(if (done) UvgColors.ok.copy(alpha = 0.16f) else UvgColors.surface),
                 contentAlignment = Alignment.Center,
             ) {
                 if (done) {
                     CheckMark(UvgColors.ok)
                 } else {
-                    Text(text = "$index", color = UvgColors.textDim, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    Text(text = "$index", color = UvgColors.textDim, fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
                 }
             }
-            Spacer(modifier = Modifier.width(12.dp))
-            Text(text = title, color = UvgColors.text, fontSize = 15.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+            Spacer(modifier = Modifier.width(10.dp))
+            Text(text = title, color = UvgColors.text, fontSize = 14.5.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
             StatusBadge(text = if (done) "Đã xong" else "Chưa", color = if (done) UvgColors.ok else UvgColors.textDim)
         }
         content()

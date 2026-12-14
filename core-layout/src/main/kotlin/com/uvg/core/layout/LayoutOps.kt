@@ -11,6 +11,13 @@ object LayoutOps {
         return p.copy(controls = m)
     }
 
+    fun setMode(p: Profile, mode: InputMode): Profile {
+        if (mode == InputMode.PC && p.pcControls.isEmpty()) {
+            return p.copy(mode = mode, pcControls = DefaultLayouts.pcControls())
+        }
+        return p.copy(mode = mode)
+    }
+
     fun addPcControl(p: Profile, c: PcControlConfig): Profile {
         val clean = c.sanitized()
         return p.copy(pcControls = p.pcControls + clean)
@@ -34,8 +41,10 @@ object LayoutOps {
         return out
     }
 
-    fun resetLayout(p: Profile): Profile =
-        p.copy(globalScale = 1f, globalOpacity = Limits.DEFAULT_GLOBAL_OPACITY, controls = DefaultLayouts.controls())
+    fun resetLayout(p: Profile): Profile = when (p.mode) {
+        InputMode.GAMEPAD -> p.copy(globalScale = 1f, globalOpacity = Limits.DEFAULT_GLOBAL_OPACITY, controls = DefaultLayouts.controls())
+        InputMode.PC -> p.copy(globalScale = 1f, globalOpacity = Limits.DEFAULT_GLOBAL_OPACITY, pcControls = DefaultLayouts.pcControls())
+    }
 
     fun newId(): String = UUID.randomUUID().toString().take(8)
 
